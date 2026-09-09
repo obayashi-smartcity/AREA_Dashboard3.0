@@ -849,8 +849,7 @@
   // ================= マップ =================
   function initMap(n) {
     const map=L.map('map'+n, { zoomControl:true }).setView([36.5,137.5], 6);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png', { attribution:'(c)OSM', maxZoom:18 }).addTo(map);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png', { maxZoom:18, pane:'overlayPane' }).addTo(map);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { attribution:'&copy; OpenStreetMap contributors &copy; CARTO', subdomains:'abcd', maxZoom:20 }).addTo(map);
     if (n===1) map1=map; if (n===2) map2=map; if (n===3) map3=map;
     return map;
   }
