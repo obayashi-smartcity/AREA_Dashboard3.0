@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>関係人口 環境要素 比較ダッシュボード</title>
+  <title>Area Dashboard</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Sora:wght@200;300;400;500;600;700&family=Noto+Sans+JP:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -162,6 +162,21 @@
     ::-webkit-scrollbar-thumb { background:#d5d7e6; border-radius:999px; }
     ::-webkit-scrollbar-thumb:hover { background:#c1c4d8; }
     #loadErr { display:none; padding:40px; text-align:center; color:var(--red); font-weight:600; }
+    #chartTip { position:fixed; z-index:9999; pointer-events:none; opacity:0; transition:opacity .12s; max-width:420px; background:rgba(20,21,46,0.97); color:#f4f5fb; border:1px solid rgba(255,255,255,0.12); border-radius:12px; box-shadow:0 18px 44px -14px rgba(0,0,0,0.55); padding:14px 16px; font-family:var(--font-sans); font-size:.76rem; line-height:1.55; }
+    #chartTip .tt-head { display:flex; align-items:center; gap:8px; font-size:.86rem; font-weight:700; margin-bottom:8px; color:#fff; }
+    #chartTip .tt-code { font-size:.64rem; font-weight:700; letter-spacing:.03em; background:rgba(96,165,250,0.22); color:#bfdbfe; border-radius:6px; padding:2px 7px; }
+    #chartTip .tt-city { display:inline-flex; align-items:center; gap:6px; font-weight:600; margin-bottom:8px; padding:3px 10px; border-radius:999px; background:rgba(255,255,255,0.09); }
+    #chartTip .tt-city .cd { width:8px; height:8px; border-radius:50%; }
+    #chartTip .tt-row { margin-top:6px; }
+    #chartTip .tt-key { font-size:.64rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#9aa2c7; margin-bottom:2px; }
+    #chartTip .tt-val { color:#e8eaf6; word-break:break-word; }
+    #chartTip .tt-val a { color:#93c5fd; text-decoration:underline; word-break:break-all; }
+    #chartTip .tt-eval { max-height:260px; overflow:hidden; }
+    #chartTip .tt-eval .seg { margin-bottom:3px; }
+    #chartTip .tt-eval .seg b { color:#c7d2fe; font-weight:700; }
+    #chartTip hr { border:none; border-top:1px solid rgba(255,255,255,0.12); margin:9px 0; }
+    #chartTip .tt-multi { max-height:300px; overflow:hidden; }
+    #chartTip .tt-hint { margin-top:8px; font-size:.66rem; color:#9aa2c7; font-style:italic; }
     @media (max-width:900px) {
       .icon-nav { display:none; }
       .split-layout, .step2-layout, .step3-layout { flex-direction:column; }
@@ -170,6 +185,7 @@
   </style>
 </head>
 <body>
+<div id="chartTip"></div>
 <div class="app">
   <nav class="icon-nav">
     <button class="ib active" id="nav1" data-step="1">
@@ -204,7 +220,7 @@
           <svg width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2 3 6v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6l-8-4z"/></svg>
         </span>
         <div>
-          <h1>関係人口 環境比較</h1>
+          <h1>Area Dashboard</h1>
           <div class="sub" id="metaTitle">── 環境要素によるエリア比較分析</div>
         </div>
       </div>
@@ -336,21 +352,23 @@
 (() => {
   // ============ 都市の位置・地域メタ（areadata.json に座標が無いため補完） ============
   const AREA_META = {
-    '21217': { pref:'岐阜県', region:'中部',   lat:36.2377, lng:137.1867 },
-    '17201': { pref:'石川県', region:'北陸',   lat:36.5613, lng:136.6562 },
-    '20202': { pref:'長野県', region:'中部',   lat:36.2380, lng:137.9720 },
-    '09201': { pref:'栃木県', region:'関東',   lat:36.5551, lng:139.8828 }
+    '212177': { pref:'岐阜県', region:'中部',   lat:36.2377, lng:137.1867 },
+    '172014': { pref:'石川県', region:'北陸',   lat:36.5613, lng:136.6562 },
+    '202029': { pref:'長野県', region:'中部',   lat:36.2380, lng:137.9720 },
+    '092011': { pref:'栃木県', region:'関東',   lat:36.5551, lng:139.8828 }
   };
-  // 環境カテゴリ（IndexCode の接頭辞 → 表示名）
-  const CATS = { 'S1':'自然景観', 'S2':'回遊交通', 'S3':'滞留交流', 'S4':'文化愛着' };
-  const CAT_ORDER = ['S1','S2','S3','S4'];
+  // STEP1/2 用グループ（IndexCode の接頭辞 → 表示名）
+  const ST_CATS = { 'ST1':'自然景観', 'ST2':'回遊交通', 'ST3':'滞留交流', 'ST4':'文化愛着' };
+  const ST_ORDER = ['ST1','ST2','ST3','ST4'];
   const COLORS = ['#1e40af','#2563eb','#3b82f6','#60a5fa','#0f766e','#334155','#475569','#64748b'];
 
   // ============ 状態 ============
   let records = [];
-  let areas = {};          // AreaCode -> {name,pref,region,lat,lng,indexScores:{},catScores:{}}
-  let catIndices = {};     // 'S1' -> [{code,name}]
-  let indexMeta = {};      // IndexCode -> {name,category,def,source,url,year,values:{AreaCode:{v,n}}}
+  let areas = {};          // AreaCode -> {name,pref,region,lat,lng,indexScores:{},stCatScores:{},catScores:{}}
+  let stCatIndices = {};   // 'ST1' -> [{code,name}]（STEP1/2 の類似度・列用）
+  let catIndices = {};     // IndexCategory -> [{code,name}]（STEP3 の分類用）
+  let INDEX_CAT_ORDER = []; // IndexCategory の出現順
+  let indexMeta = {};      // IndexCode -> {name,stCat,idxCat,def,source,url,year,values:{AreaCode:{v,n}}}
   let targetId = null, compIds = new Set();
   let s1C='name', s1A=true, s2C='sim', s2A=false;
   let s1SearchMode='keyword';
@@ -361,8 +379,8 @@
     try {
       const res = await fetch('areadata.json');
       const data = await res.json();
-      records = data.records || [];
-      const metaTitle = (data.metadata && data.metadata.title) || '';
+      records = Array.isArray(data) ? data : (data.records || []);
+      const metaTitle = (!Array.isArray(data) && data.metadata && data.metadata.title) || '';
       if (metaTitle) document.getElementById('metaTitle').textContent = '── ' + metaTitle;
       buildData();
       populateSelect('fR', [...new Set(Object.values(areas).map(a=>a.region).filter(Boolean))].sort());
@@ -381,38 +399,39 @@
 
   function buildData() {
     records.forEach(r => {
-      const cat = String(r.IndexCode).split('-')[0];
+      const stCat = String(r.IndexCode).split('-')[0];   // ST1..ST4（STEP1/2 用）
+      const idxCat = r.IndexCategory || 'その他';         // IndexCategory（STEP3 用）
       if (!indexMeta[r.IndexCode]) {
         const ev = parseEval(r.Evaluation || '');
-        indexMeta[r.IndexCode] = { name:r.IndexName, category:cat, def:ev['指標定義']||'', source:r.Source||'', url:r.SourceURL||'', year:r.SourceYear||'', values:{} };
-        if (!catIndices[cat]) catIndices[cat] = [];
-        catIndices[cat].push({ code:r.IndexCode, name:r.IndexName });
+        indexMeta[r.IndexCode] = { name:r.IndexName, stCat, idxCat, def:ev['指標定義']||'', source:r.Source||'', url:r.SourceURL||'', year:r.SourceYear||'', evaluation:r.Evaluation||'', values:{} };
+        if (!stCatIndices[stCat]) stCatIndices[stCat] = [];
+        stCatIndices[stCat].push({ code:r.IndexCode, name:r.IndexName });
+        if (!catIndices[idxCat]) { catIndices[idxCat] = []; INDEX_CAT_ORDER.push(idxCat); }
+        catIndices[idxCat].push({ code:r.IndexCode, name:r.IndexName });
       }
       indexMeta[r.IndexCode].values[r.AreaCode] = { v:r.IndexValue, n:r.IndexValueNorm };
       if (!areas[r.AreaCode]) {
         const m = AREA_META[r.AreaCode] || {};
-        areas[r.AreaCode] = { name:r.AreaName, pref:m.pref||'', region:m.region||'', lat:m.lat, lng:m.lng, indexScores:{}, catScores:{} };
+        areas[r.AreaCode] = { name:r.AreaName, pref:m.pref||'', region:m.region||'', lat:m.lat, lng:m.lng, indexScores:{}, stCatScores:{}, catScores:{} };
       }
       areas[r.AreaCode].indexScores[r.IndexCode] = Number(r.IndexValueNorm)||0;
     });
-    // カテゴリ平均スコア
+    // 平均スコア（ST グループ=STEP1/2、IndexCategory グループ=STEP3）
+    const avg = (a, codes) => codes.length ? codes.reduce((s,c)=> s + (a.indexScores[c]??0), 0) / codes.length : 0;
     Object.values(areas).forEach(a => {
-      CAT_ORDER.forEach(cat => {
-        const codes = (catIndices[cat]||[]).map(x=>x.code);
-        if (!codes.length) { a.catScores[cat]=0; return; }
-        const sum = codes.reduce((s,c)=> s + (a.indexScores[c]??0), 0);
-        a.catScores[cat] = sum / codes.length;
-      });
+      ST_ORDER.forEach(cat => { a.stCatScores[cat] = avg(a, (stCatIndices[cat]||[]).map(x=>x.code)); });
+      INDEX_CAT_ORDER.forEach(cat => { a.catScores[cat] = avg(a, (catIndices[cat]||[]).map(x=>x.code)); });
     });
   }
 
-  // Evaluation 文字列（"指標定義: ... | 算定方法: ..."）を key:value に分解
+  // Evaluation 文字列（"【指標定義】... 。【算定方法】... 。"）を key:value に分解
   function parseEval(str) {
     const out = {};
-    String(str).split('|').forEach(seg => {
-      const idx = seg.indexOf(':');
-      if (idx > -1) { out[seg.slice(0,idx).trim()] = seg.slice(idx+1).trim(); }
-    });
+    const re = /【([^】]+)】\s*([^【]*)/g;
+    let m;
+    while ((m = re.exec(String(str))) !== null) {
+      out[m[1].trim()] = m[2].replace(/[。\s]+$/, '').trim();
+    }
     return out;
   }
 
@@ -454,6 +473,7 @@
   }
 
   function goStep(n) {
+    hideChartTip();
     [1,2,3].forEach(i => {
       const p=document.getElementById('step'+i); if(p) p.classList.toggle('active', i===n);
       const nv=document.getElementById('nav'+i); if(nv) nv.classList.toggle('active', i===n);
@@ -532,9 +552,9 @@
   // ================= STEP 2 =================
   function calcSimilarity(t, r) {
     let sum=0;
-    CAT_ORDER.forEach(c => { const d=(t.catScores[c]||0)-(r.catScores[c]||0); sum+=d*d; });
+    ST_ORDER.forEach(c => { const d=(t.stCatScores[c]||0)-(r.stCatScores[c]||0); sum+=d*d; });
     const dist=Math.sqrt(sum);
-    const maxDist=Math.sqrt(CAT_ORDER.length)*100;
+    const maxDist=Math.sqrt(ST_ORDER.length)*100;
     return Math.max(0, (1-dist/maxDist))*100;
   }
 
@@ -548,7 +568,7 @@
     Object.entries(areas).forEach(([id,a]) => {
       if (id===targetId) return;
       s2Rows.push({ id, name:a.name, region:a.region,
-        s1:a.catScores.S1, s2:a.catScores.S2, s3:a.catScores.S3, s4:a.catScores.S4,
+        s1:a.stCatScores.ST1, s2:a.stCatScores.ST2, s3:a.stCatScores.ST3, s4:a.stCatScores.ST4,
         sim:calcSimilarity(t,a) });
     });
     autoSelectTop(); updateS2UI(); renderS2();
@@ -636,11 +656,11 @@
 
   function buildMiddleButtons(ids) {
     const box=document.getElementById('indexBtnBox'); box.innerHTML='';
-    CAT_ORDER.forEach(cat => {
+    INDEX_CAT_ORDER.forEach(cat => {
       const btn=document.createElement('button');
       btn.className='idx-btn-mid';
-      btn.textContent=CATS[cat]+'（'+(catIndices[cat]||[]).length+'）';
-      btn.title=CATS[cat];
+      btn.textContent=cat+'（'+(catIndices[cat]||[]).length+'）';
+      btn.title=cat;
       btn.addEventListener('click', () => {
         if (btn.classList.contains('active')) { hideDrill(); return; }
         document.querySelectorAll('.idx-btn-mid').forEach(b=>b.classList.remove('active'));
@@ -650,21 +670,101 @@
     });
   }
 
+  // ============ グラフ用リッチツールチップ ============
+  function escapeHtml(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+  function fmtEval(str){
+    const re=/【([^】]+)】\s*([^【]*)/g; let m, out='';
+    while((m=re.exec(String(str)))!==null){
+      const k=escapeHtml(m[1].trim());
+      const v=escapeHtml(m[2].replace(/[。\s]+$/,'').trim());
+      if(v) out+='<div class="seg"><b>'+k+'：</b>'+v+'</div>';
+    }
+    return out || escapeHtml(str||'-');
+  }
+  function urlHTML(raw){
+    if(!raw) return '-';
+    const parts=String(raw).split(/\s+/);
+    if(/^https?:\/\//.test(parts[0])){
+      return '<a href="'+escapeHtml(parts[0])+'" target="_blank" rel="noopener">'+escapeHtml(parts[0])+'</a>'+(parts.length>1?' '+escapeHtml(parts.slice(1).join(' ')):'');
+    }
+    return escapeHtml(raw);
+  }
+  // 単一指標（明細グラフ）用：Source / SourceURL / SourceYear / Evaluation を全表示
+  function metaTipHTML(code, cityId, color){
+    const m=indexMeta[code]||{};
+    const vv=(m.values&&m.values[cityId])||{};
+    let h='<div class="tt-head"><span class="tt-code">'+escapeHtml(code)+'</span><span>'+escapeHtml(m.name||'')+'</span></div>';
+    if(cityId) h+='<div class="tt-city"><span class="cd" style="background:'+color+';"></span>'+escapeHtml(areas[cityId]?areas[cityId].name:cityId)+'：正規化 '+(vv.n!=null?vv.n:'-')+'（実測 '+(vv.v!=null?vv.v:'-')+'）</div>';
+    h+='<div class="tt-row"><div class="tt-key">Source</div><div class="tt-val">'+escapeHtml(m.source||'-')+'</div></div>';
+    h+='<div class="tt-row"><div class="tt-key">SourceURL</div><div class="tt-val">'+urlHTML(m.url)+'</div></div>';
+    h+='<div class="tt-row"><div class="tt-key">SourceYear</div><div class="tt-val">'+escapeHtml(m.year||'-')+'</div></div>';
+    h+='<div class="tt-row"><div class="tt-key">Evaluation</div><div class="tt-val tt-eval">'+fmtEval(m.evaluation||'')+'</div></div>';
+    return h;
+  }
+  function detailTipHTML(di, dsi, codes){
+    const code=codes[di], cityId=s3Ids[dsi];
+    const color=(dsi===0)?'#ef4444':COLORS[dsi%COLORS.length];
+    return code ? metaTipHTML(code, cityId, color) : '';
+  }
+  // カテゴリ（集計グラフ）用：内包する各指標の Source / SourceURL / SourceYear / Evaluation を列挙
+  function catTipHTML(di, dsi, ids){
+    const cat=INDEX_CAT_ORDER[di], cityId=ids[dsi];
+    if(!cat||!cityId) return '';
+    const color=(dsi===0)?'#ef4444':COLORS[dsi%COLORS.length];
+    const list=catIndices[cat]||[];
+    let h='<div class="tt-head"><span>'+escapeHtml(cat)+'</span></div>';
+    h+='<div class="tt-city"><span class="cd" style="background:'+color+';"></span>'+escapeHtml(areas[cityId].name)+'：カテゴリ平均 '+(Math.round((areas[cityId].catScores[cat]||0)*10)/10)+'（'+list.length+'指標）</div>';
+    h+='<div class="tt-multi">';
+    list.forEach((x,i)=>{
+      const m=indexMeta[x.code]||{}, vv=(m.values&&m.values[cityId])||{};
+      if(i) h+='<hr>';
+      h+='<div class="tt-head" style="font-size:.78rem;margin:2px 0 5px;"><span class="tt-code">'+escapeHtml(x.code)+'</span><span>'+escapeHtml(x.name)+'（'+(vv.n!=null?vv.n:'-')+'）</span></div>';
+      h+='<div class="tt-row"><div class="tt-key">Source</div><div class="tt-val">'+escapeHtml(m.source||'-')+'</div></div>';
+      h+='<div class="tt-row"><div class="tt-key">SourceURL</div><div class="tt-val">'+urlHTML(m.url)+'</div></div>';
+      h+='<div class="tt-row"><div class="tt-key">SourceYear</div><div class="tt-val">'+escapeHtml(m.year||'-')+'</div></div>';
+      h+='<div class="tt-row"><div class="tt-key">Evaluation</div><div class="tt-val tt-eval">'+fmtEval(m.evaluation||'')+'</div></div>';
+    });
+    h+='</div>';
+    return h;
+  }
+  function hideChartTip(){ const t=document.getElementById('chartTip'); if(t) t.style.opacity=0; }
+  function makeExternalTip(resolver){
+    return function(context){
+      const tip=document.getElementById('chartTip'); if(!tip) return;
+      const model=context.tooltip;
+      if(!model || model.opacity===0){ tip.style.opacity=0; return; }
+      const dp=model.dataPoints && model.dataPoints[0];
+      if(!dp){ tip.style.opacity=0; return; }
+      const html=resolver(dp.dataIndex, dp.datasetIndex);
+      if(!html){ tip.style.opacity=0; return; }
+      tip.innerHTML=html;
+      const rect=context.chart.canvas.getBoundingClientRect();
+      tip.style.opacity=1;
+      const tw=tip.offsetWidth, th=tip.offsetHeight;
+      let x=rect.left+model.caretX+16, y=rect.top+model.caretY-th/2;
+      if(x+tw>window.innerWidth-10) x=rect.left+model.caretX-tw-16;
+      if(x<10) x=10;
+      if(y+th>window.innerHeight-10) y=window.innerHeight-th-10;
+      if(y<10) y=10;
+      tip.style.left=x+'px'; tip.style.top=y+'px';
+    };
+  }
+
   function renderCategoryChart(ids) {
     const canvas=document.getElementById('wbChart');
     canvas.parentNode.style.height='340px';
-    canvas.style.height=Math.max(340, CAT_ORDER.length*70)+'px';
+    canvas.style.height=Math.max(340, INDEX_CAT_ORDER.length*70)+'px';
     catChart=new Chart(canvas, {
       type:'bar',
       data:{
-        labels: CAT_ORDER.map(c=>CATS[c]),
+        labels: INDEX_CAT_ORDER,
         datasets: ids.map((id,i)=>{
           const color=(i===0)?'#ef4444':COLORS[i%COLORS.length];
-          return { label:areas[id].name, data:CAT_ORDER.map(c=>Math.round((areas[id].catScores[c]||0)*10)/10), backgroundColor:color, borderRadius:5, barPercentage:.78 };
+          return { label:areas[id].name, data:INDEX_CAT_ORDER.map(c=>Math.round((areas[id].catScores[c]||0)*10)/10), backgroundColor:color, borderRadius:5, barPercentage:.78 };
         })
       },
       options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false,
-        plugins:{ legend:{ labels:{ color:'#334155', font:{size:11} } }, tooltip:{ callbacks:{ label:ctx=>ctx.dataset.label+': '+ctx.parsed.x } } },
+        plugins:{ legend:{ labels:{ color:'#334155', font:{size:11} } }, tooltip:{ enabled:false, external: makeExternalTip((di,dsi)=>catTipHTML(di,dsi,ids)) } },
         scales:{ x:{ ticks:{color:'#64748b'}, grid:{color:'#f1f5f9'}, min:0, max:100, title:{display:true, text:'正規化スコア（カテゴリ平均）', color:'#64748b', font:{size:10}} },
                  y:{ ticks:{color:'#64748b', font:{size:13}}, grid:{display:false} } }
       }
@@ -677,11 +777,11 @@
     document.getElementById('map3Container').style.display='none';
     const section=document.getElementById('drilldownSection'); section.style.display='flex';
     const drillBar=document.getElementById('drillBar');
-    drillBar.innerHTML='<div class="drill-bar" style="width:100%;"><button class="btn bsc" id="drillCloseBtn" style="font-size:.78rem;padding:4px 12px;background:#fff;">✕ 地図を表示</button><span>📂 表示中:</span><span class="wbn">'+CATS[cat]+'</span><button class="bd-toggle" id="bdToggleBtn">📋 指標の内訳</button></div>';
+    drillBar.innerHTML='<div class="drill-bar" style="width:100%;"><button class="btn bsc" id="drillCloseBtn" style="font-size:.78rem;padding:4px 12px;background:#fff;">✕ 地図を表示</button><span>📂 表示中:</span><span class="wbn">'+cat+'</span><button class="bd-toggle" id="bdToggleBtn">📋 指標の内訳</button></div>';
     drillBar.querySelector('#drillCloseBtn').addEventListener('click', hideDrill);
     const indices=catIndices[cat]||[];
     const codes=indices.map(x=>x.code), labels=indices.map(x=>x.name);
-    document.getElementById('detailTit').innerHTML='<span class="dot" style="background:var(--red);"></span>'+CATS[cat]+' ─ 明細指標ブレイクダウン（正規化スコア）';
+    document.getElementById('detailTit').innerHTML='<span class="dot" style="background:var(--red);"></span>'+cat+' ─ 明細指標ブレイクダウン（正規化スコア）';
     document.getElementById('detailNote').textContent=codes.length+' 件の明細指標を表示（normalized_score）／「指標の内訳」で定義・出典を確認できます';
     buildBreakdownPanel(cat, indices);
     const chartWrap=document.getElementById('detailChartWrap');
@@ -711,7 +811,7 @@
         return { label:areas[id].name, data:codes.map(c=>areas[id].indexScores[c]??0), backgroundColor:color, borderRadius:4, barPercentage:.72 };
       })},
       options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false,
-        plugins:{ legend:{ labels:{ color:'#334155', font:{size:11} } } },
+        plugins:{ legend:{ labels:{ color:'#334155', font:{size:11} } }, tooltip:{ enabled:false, external: makeExternalTip((di,dsi)=>detailTipHTML(di,dsi,codes)) } },
         scales:{ x:{ ticks:{color:'#64748b'}, grid:{color:'#f1f5f9'}, min:0, max:100 }, y:{ ticks:{color:'#64748b', font:{size:10}}, grid:{display:false} } }
       }
     });
@@ -736,7 +836,7 @@
   }
 
   function hideDrill() {
-    currentCat=null;
+    currentCat=null; hideChartTip();
     document.querySelectorAll('.idx-btn-mid').forEach(b=>b.classList.remove('active'));
     document.getElementById('drilldownSection').style.display='none';
     document.getElementById('map3Container').style.display='flex';
