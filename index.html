@@ -404,9 +404,15 @@
       indexMeta[r.IndexCode].values[r.AreaCode] = { v:r.IndexValue, n:r.IndexValueNorm };
       if (!areas[r.AreaCode]) {
         // 地域=Region、都道府県=Prefecture、座標=Latitude/Longitude をデータから直接取得
-        const lat = (r.Latitude!=null && r.Latitude!=='') ? Number(r.Latitude) : null;
-        const lng = (r.Longitude!=null && r.Longitude!=='') ? Number(r.Longitude) : null;
-        areas[r.AreaCode] = { name:r.AreaName, pref:r.Prefecture||'', region:r.Region||'', lat, lng, indexScores:{}, catScores:{} };
+        // （キーの表記ゆれ・前後空白にも耐性を持たせる）
+        const pick = (obj, keys) => { for (const k of keys) { if (obj[k]!=null && String(obj[k]).trim()!=='') return String(obj[k]).trim(); } return ''; };
+        const prefV = pick(r, ['Prefecture','prefecture','都道府県','Pref']);
+        const regionV = pick(r, ['Region','region','地域']);
+        const latRaw = pick(r, ['Latitude','latitude','lat']);
+        const lngRaw = pick(r, ['Longitude','longitude','lng','lon']);
+        const lat = latRaw!=='' ? Number(latRaw) : null;
+        const lng = lngRaw!=='' ? Number(lngRaw) : null;
+        areas[r.AreaCode] = { name:r.AreaName, pref:prefV, region:regionV, lat, lng, indexScores:{}, catScores:{} };
       }
       areas[r.AreaCode].indexScores[r.IndexCode] = Number(r.IndexValueNorm)||0;
     });
@@ -509,8 +515,8 @@
       const tr=document.createElement('tr');
       if (r.id===targetId) tr.className='sr';
       tr.innerHTML = '<td><strong>'+r.name+'</strong><br><span style="color:var(--muted2);font-size:.7rem;">'+r.id+'</span></td>'+
-        '<td><span class="tag tgr">'+r.region+'</span></td>'+
-        '<td><span class="tag tgp">'+r.pref+'</span></td>';
+        '<td><span class="tag tgr">'+(r.region||'—')+'</span></td>'+
+        '<td><span class="tag tgp">'+(r.pref||'—')+'</span></td>';
       tr.addEventListener('click', ()=>selectTarget(r.id));
       tb.appendChild(tr);
     });
