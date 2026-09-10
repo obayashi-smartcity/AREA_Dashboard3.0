@@ -272,7 +272,7 @@
       <section class="page" id="step2">
         <div class="sh">
           <h2>STEP 2 ─ 比較都市の選定</h2>
-          <span class="desc">IndexCategoryの4カテゴリ（自然・文化／空間／活動／機能）の平均スコアが対象都市と類似する順に表示</span>
+          <span class="desc">IndexCategoryの4カテゴリ（自然・文化／空間／機能／活動）の平均スコアが対象都市と類似する順に表示</span>
           <div style="flex:1"></div>
           <button class="btn bsc" data-back-to="1">← 戻る</button>
           <button class="btn bp" id="btn3" disabled>比較ダッシュボードへ →</button>
@@ -296,8 +296,8 @@
                       <th data-sort-s2="name">都市名 <span class="aw" id="s2_name">⇅</span></th>
                       <th data-sort-s2="s1">自然・文化 <span class="aw" id="s2_s1">⇅</span></th>
                       <th data-sort-s2="s2">空間 <span class="aw" id="s2_s2">⇅</span></th>
-                      <th data-sort-s2="s3">活動 <span class="aw" id="s2_s3">⇅</span></th>
-                      <th data-sort-s2="s4">機能 <span class="aw" id="s2_s4">⇅</span></th>
+                      <th data-sort-s2="s3">機能 <span class="aw" id="s2_s3">⇅</span></th>
+                      <th data-sort-s2="s4">活動 <span class="aw" id="s2_s4">⇅</span></th>
                       <th data-sort-s2="sim">類似度 <span class="aw" id="s2_sim">▼</span></th>
                     </tr>
                   </thead>
@@ -352,6 +352,8 @@
 <script>
 (() => {
   // ============ 地域・都道府県・座標は areadata.json の Region / Prefecture / Latitude / Longitude から取得 ============
+  // 環境レイヤー（IndexCategory）の表示順を固定：自然・文化 → 空間 → 機能 → 活動
+  const CAT_ORDER = ['自然・文化', '空間', '機能', '活動'];
   // 日本地図（Natural Earth 由来の簡略ポリゴン）— API不要・オフラインで描画
   const JAPAN_GEOM = {"type":"MultiPolygon","coordinates":[[[[141.885,39.181],[140.959,38.174],[140.976,37.142],[140.6,36.344],[140.774,35.843],[140.253,35.138],[138.976,34.668],[137.218,34.606],[135.793,33.465],[135.121,33.85],[135.079,34.597],[133.34,34.376],[132.157,33.905],[130.986,33.886],[132.0,33.15],[131.333,31.451],[130.686,31.03],[130.202,31.418],[130.448,32.319],[129.792,32.61],[129.408,33.296],[130.354,33.604],[130.878,34.232],[131.884,34.75],[132.618,35.433],[134.608,35.732],[135.677,35.527],[136.724,37.305],[137.391,36.827],[137.305,37.9],[138.976,38.174],[139.426,39.988],[140.055,39.439],[139.883,40.563],[140.306,41.195],[141.369,41.379],[141.914,39.992],[141.885,39.181]]],[[[143.91,44.174],[144.613,43.961],[145.321,44.385],[145.543,43.262],[144.06,42.988],[143.184,41.995],[141.611,42.679],[141.067,41.585],[139.955,41.569],[139.817,42.564],[140.312,43.334],[141.38,43.389],[141.672,44.772],[141.968,45.551],[143.147,44.51],[143.91,44.174]]],[[[133.34,34.376],[133.905,34.365],[134.638,34.149],[133.596,33.681],[133.28,33.29],[132.567,33.844],[132.155,34.019],[133.34,34.376]]]]};
   const COLORS = ['#1e40af','#2563eb','#3b82f6','#60a5fa','#0f766e','#334155','#475569','#64748b'];
@@ -360,7 +362,7 @@
   let records = [];
   let areas = {};          // AreaCode -> {name,pref,region,lat,lng,indexScores:{},catScores:{}}
   let catIndices = {};     // IndexCategory -> [{code,name}]（STEP2 の類似度・STEP3 の分類用）
-  let INDEX_CAT_ORDER = []; // IndexCategory の出現順
+  let INDEX_CAT_ORDER = []; // IndexCategory の表示順（CAT_ORDER 準拠）
   let indexMeta = {};      // IndexCode -> {name,stCat,idxCat,def,source,url,year,values:{AreaCode:{v,n}}}
   let targetId = null, compIds = new Set();
   let s1C='name', s1A=true, s2C='sim', s2A=false;
@@ -396,7 +398,7 @@
       if (!indexMeta[r.IndexCode]) {
         const ev = parseEval(r.Evaluation || '');
         indexMeta[r.IndexCode] = { name:r.IndexName, idxCat, def:ev['指標定義']||'', source:r.Source||'', url:r.SourceURL||'', year:r.SourceYear||'', evaluation:r.Evaluation||'', values:{} };
-        if (!catIndices[idxCat]) { catIndices[idxCat] = []; INDEX_CAT_ORDER.push(idxCat); }
+        if (!catIndices[idxCat]) catIndices[idxCat] = [];
         catIndices[idxCat].push({ code:r.IndexCode, name:r.IndexName });
       }
       indexMeta[r.IndexCode].values[r.AreaCode] = { v:r.IndexValue, n:r.IndexValueNorm };
@@ -408,6 +410,9 @@
       }
       areas[r.AreaCode].indexScores[r.IndexCode] = Number(r.IndexValueNorm)||0;
     });
+    // 環境レイヤーの表示順を固定（自然・文化 → 空間 → 機能 → 活動）。データに無いカテゴリは末尾に追加
+    INDEX_CAT_ORDER = CAT_ORDER.filter(c => catIndices[c]);
+    Object.keys(catIndices).forEach(c => { if (!INDEX_CAT_ORDER.includes(c)) INDEX_CAT_ORDER.push(c); });
     // IndexCategory ごとの平均スコア（正規化スコアの平均）
     const avg = (a, codes) => codes.length ? codes.reduce((s,c)=> s + (a.indexScores[c]??0), 0) / codes.length : 0;
     Object.values(areas).forEach(a => {
@@ -541,7 +546,7 @@
   }
 
   // ================= STEP 2 =================
-  // IndexCategory（自然・文化／空間／活動／機能）の平均スコアで類似度を評価
+  // IndexCategory（自然・文化／空間／機能／活動）の平均スコアで類似度を評価
   function calcSimilarity(t, r) {
     let sum=0;
     INDEX_CAT_ORDER.forEach(c => { const d=(t.catScores[c]||0)-(r.catScores[c]||0); sum+=d*d; });
