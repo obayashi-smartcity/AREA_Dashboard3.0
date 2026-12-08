@@ -139,7 +139,7 @@
     details.more .fl { margin: 10px 0 2px; }
     .reshead { display: flex; align-items: center; gap: 12px; padding-top: 8px; }
     .reshead h3 { margin: 0; }
-    #genreSummary { margin-top: 6px; max-height: 76px; overflow-y: auto; }
+    #genreSummary { margin: 6px 0 8px; max-height: 76px; overflow-y: auto; }
 
     /* 03 */
     .mapctl { position: absolute; top: 10px; right: 10px; z-index: 800; }
@@ -275,15 +275,15 @@
               <div class="note" style="margin-top:6px;">隣の頂点に吸着する。重なった場所は上のエリアに数える。</div>
               <div class="note" id="saveStatus"></div>
             </div>
-            <div class="card">
-              <h3>表示・ファイル</h3>
-              <label class="chk"><input type="checkbox" id="chkSpots1" checked> スポットを表示（拡大時）</label>
+            <details class="more">
+              <summary>表示・ファイル</summary>
+              <label class="chk" style="margin-top:6px;"><input type="checkbox" id="chkSpots1" checked> スポットを表示（拡大時）</label>
               <div class="row" style="margin-top:4px;">
                 <button class="btn sm" id="btnExportGeo">GeoJSON 書き出し</button>
                 <button class="btn sm" id="btnImportGeo">GeoJSON 読み込み</button>
                 <input type="file" id="fileGeo" accept=".geojson,.json,application/json" class="hidden">
               </div>
-            </div>
+            </details>
           </div>
         </div>
       </section>
@@ -311,12 +311,8 @@
               </div>
               <div id="classifyMsg"></div>
             </div>
-            <details class="more" id="moreSettings">
-              <summary>詳細設定</summary>
-              <div class="fl">分類の対象</div>
-              <label class="chk"><input type="radio" name="target" value="area" checked> <span id="targetAreaLbl">3エリア内のカテゴリ</span></label>
-              <label class="chk"><input type="radio" name="target" value="all"> <span id="targetAllLbl">全カテゴリ</span></label>
-              <div class="fl">採用の基準</div>
+            <div class="card" style="flex-shrink:0;">
+              <h3>採用の基準</h3>
               <span class="swg" id="segThreshold">
                 <button class="sw" data-th="2">網羅</button>
                 <button class="sw" data-th="3">バランス</button>
@@ -325,6 +321,12 @@
               </span>
               <div class="note" style="margin-top:4px;" id="thNote"></div>
               <div class="note">適合度 5 典型／4 該当／3 一部該当／2 周辺的</div>
+            </div>
+            <details class="more" id="moreSettings">
+              <summary>詳細設定</summary>
+              <div class="fl">分類の対象</div>
+              <label class="chk"><input type="radio" name="target" value="area" checked> <span id="targetAreaLbl">3エリア内のカテゴリ</span></label>
+              <label class="chk"><input type="radio" name="target" value="all"> <span id="targetAllLbl">全カテゴリ</span></label>
               <div class="fl">そのほか</div>
               <div class="row">
                 <button class="btn sm" id="btnPreset">例を入れる</button>
@@ -337,18 +339,11 @@
             <div class="reshead">
               <h3>分類結果 <span class="srcm" tabindex="0">データソース<span class="srctip" data-src="categories"></span></span></h3>
               <span class="note" id="resMeta"></span>
-            </div>
-            <div id="genreWarn"></div>
-            <div class="chips" id="genreSummary"></div>
-            <div class="tools">
-              <input class="inp" id="catSearch" placeholder="カテゴリ名で絞り込む" style="max-width:220px;">
-              <span class="swg" id="segShow">
-                <button class="sw" data-show="adopted" aria-pressed="true">採用のみ</button>
-                <button class="sw" data-show="all" aria-pressed="false">候補すべて</button>
-              </span>
               <div class="grow"></div>
               <span class="note" id="catCount"></span>
             </div>
+            <div id="genreWarn"></div>
+            <div class="chips" id="genreSummary"></div>
             <div class="tsc">
               <table>
                 <thead><tr>
@@ -869,7 +864,7 @@ function candidateRows(inArea) {
 }
 function renderResMeta() {
   const c = S.classify;
-  $('resMeta').textContent = c && c.genres ? `採用：${TH_LABEL[S.threshold]}　モデル：${c.model || '-'}　${c.at ? new Date(c.at).toLocaleString('ja-JP') : ''}` : '';
+  $('resMeta').textContent = c && c.genres ? `モデル：${c.model || '-'}　${c.at ? new Date(c.at).toLocaleString('ja-JP') : ''}` : '';
 }
 function renderStep2() {
   if (!S.data) return;
@@ -886,16 +881,16 @@ function renderStep2() {
     $('genreSummary').innerHTML = '<span class="note">まだ分類していない。左で設定ジャンルを入れて「分類する」を押す。</span>';
     return;
   }
-  const q = $('catSearch').value.trim(), gf = S.genreFilter;
+  const gf = S.genreFilter;
+  // 候補はすべて出す。不採用はグレーで、同じジャンルの中では採用の後に並べる（チェックで手直しできる）
   let rows = candidateRows(inArea);
-  if (S.show === 'adopted') rows = rows.filter(r => r.adopted);
   if (target === 'area') rows = rows.filter(r => r.n > 0 || r.manual);
-  if (q) rows = rows.filter(r => r.name.includes(q) || r.middle.includes(q) || r.code.includes(q));
   if (gf) rows = rows.filter(r => r.genre === gf);
   const { key, dir } = S.sort;
   const val = r => key === 'genre' ? r.gi : r[key];
-  rows.sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir || (b.score - a.score) || (b.n - a.n));
-  $('catCount').textContent = `${fmt(rows.length)} 件`;
+  rows.sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir || (b.adopted - a.adopted) || (b.score - a.score) || (b.n - a.n));
+  const nAdopt = rows.filter(r => r.adopted).length;
+  $('catCount').textContent = `採用 ${fmt(nAdopt)} 件／候補 ${fmt(rows.length)} 件`;
   $('catBody').innerHTML = rows.map(r => `<tr${r.adopted ? '' : ' style="color:var(--sub)"'}>
       <td>${esc(r.genre)}</td><td>${esc(r.name)}</td><td>${esc(r.middle)}</td><td class="r">${fmt(r.n)}</td>
       <td class="r">${r.score || '-'}</td>
@@ -1131,11 +1126,6 @@ function bind() {
   document.querySelectorAll('input[name="target"]').forEach(r => r.onchange = renderStep2);
   $('btnClassify').onclick = runClassify;
   $('segThreshold').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; setThreshold(Number(b.dataset.th)); renderStep2(); });
-  $('segShow').addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return; S.show = b.dataset.show;
-    $('segShow').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderStep2();
-  });
-  $('catSearch').addEventListener('input', () => { clearTimeout(S._st); S._st = setTimeout(renderStep2, 200); });
   $('genreSummary').addEventListener('click', e => { const c = e.target.closest('[data-gf]'); if (!c) return; S.genreFilter = c.dataset.gf; renderStep2(); });
   $('genreInput').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runClassify(); } });  document.querySelectorAll('th[data-sort]').forEach(th => th.onclick = () => {
     const k = th.dataset.sort; S.sort = { key: k, dir: S.sort.key === k ? -S.sort.dir : (k === 'n' || k === 'score' ? -1 : 1) }; renderStep2();
